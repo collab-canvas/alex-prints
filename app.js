@@ -160,3 +160,10 @@ if(canvas){
   };
   $('.pin').addEventListener('pointermove',drop);$('.pin').addEventListener('pointerdown',drop);
 }
+
+// phone sidebar: open, and close on a link, outside tap or Escape
+const topbar=$('header'),menu=$('#menu');
+const side=open=>{topbar.classList.toggle('open',open);menu.setAttribute('aria-expanded',open);menu.textContent=open?'✕':'☰'};
+menu.onclick=()=>side(!topbar.classList.contains('open'));
+addEventListener('click',e=>{if(e.target.closest('.menu a')||!e.target.closest('.menu,#menu'))side(false)});
+addEventListener('keydown',e=>{if(e.key==='Escape')side(false)});
