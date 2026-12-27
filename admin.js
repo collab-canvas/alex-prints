@@ -2,7 +2,7 @@ const q=x=>document.querySelector(x),F=id=>q('#'+id).elements;
 let pass='',db;
 const say=t=>{q('#msg').textContent=t;scrollTo(0,0)};
 async function api(url,method='GET',body,type){
-  const r=await fetch(url,{method,body,headers:{'x-password':pass,...(type&&{'Content-Type':type})}});
+  const r=await fetch(url,{method,body,headers:{...(pass&&{'x-password':pass}),...(type&&{'Content-Type':type})}});
   if(!r.ok)throw Error(r.status===413?'File is over 25 MB.':await r.text());
   return r;
 }
@@ -24,9 +24,13 @@ function fill(){
   q('#mlist').innerHTML=(db.makerworld||[]).map(m=>row(m.title,'by '+m.creator,`<button data-del="/api/maker/${m.id}">Delete</button>`)).join('')||'<li>Nothing added yet.</li>';
   for(const k of ['featured','products','models','makerworld','about'])F('site')[k].checked=db.show?.[k]!==false;
 }
-q('#login').onsubmit=async e=>{e.preventDefault();pass=F('login').password.value;
-  try{await api('/api/check');db=await(await fetch('/api/data')).json();fill();q('#login').hidden=true;q('#panel').hidden=false;
-  say(db.persistent?'Logged in.':'Logged in. Warning: GitHub storage is not set up, so uploads will be lost when Render restarts.')}catch(err){say(err.message)}};
+async function enter(){
+  await api('/api/check');db=await(await fetch('/api/data')).json();fill();q('#login').hidden=true;q('#panel').hidden=false;q('#logout').hidden=false;
+  say(db.persistent?'Logged in.':'Logged in. Warning: GitHub storage is not set up, so uploads will be lost when Render restarts.');
+}
+q('#login').onsubmit=e=>{e.preventDefault();pass=F('login').password.value;enter().catch(err=>say(err.message))};
+q('#logout').onclick=async()=>{await fetch('/api/logout',{method:'POST'});location.reload()};
+enter().catch(()=>{});
 async function send(form,url,method,body,type){
   const b=[...form.querySelectorAll('button')];b.forEach(x=>x.disabled=true);say('Saving…');
   try{db={...db,...await(await api(url,method,body,type)).json()};form.reset?.();fill();say('Saved.');b.forEach(x=>x.disabled=false);return true}catch(e){say(e.message)}
