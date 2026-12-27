@@ -44,9 +44,17 @@ let db;
 const persist=()=>save('db.json',Buffer.from(JSON.stringify(db)));
 const slug=s=>String(s).toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'').slice(0,50)||'item';
 const hash=s=>crypto.createHash('sha256').update(String(s)).digest();
+// remembered login: the cookie holds only an expiry date signed with the password, never the password itself
+const WEEK=6048e5,sign=t=>crypto.createHmac('sha256',PASS).update(t).digest('hex');
+function remembered(req){
+  const m=/(?:^|; )admin=(\d+)\.([a-f0-9]{64})/.exec(req.headers.cookie||'');
+  return !!m&&+m[1]>Date.now()&&crypto.timingSafeEqual(Buffer.from(m[2]),Buffer.from(sign(m[1])));
+}
+const cookie=(req,res,value,age)=>res.set('Set-Cookie',`admin=${value}; Path=/api; HttpOnly; SameSite=Strict; Max-Age=${age}${req.secure?'; Secure':''}`);
 let fails=0;setInterval(()=>fails=0,6e5).unref();
 function auth(req,res,next){
   if(!PASS)return res.status(503).send('Set ADMIN_PASSWORD in Render first.');
+  if(remembered(req))return next();
   if(fails>20)return res.status(429).send('Too many attempts. Wait 10 minutes.');
   if(!crypto.timingSafeEqual(hash(req.get('x-password')),hash(PASS))){fails++;return res.status(401).send('Wrong password.');}
   next();
@@ -54,7 +62,11 @@ function auth(req,res,next){
 let queue=Promise.resolve();
 const write=fn=>(req,res)=>{queue=queue.then(async()=>{const before=JSON.stringify(db);try{await fn(req);await persist();res.json(db)}catch(e){db=JSON.parse(before);res.status(400).send(e.message)}})};
 app.get('/api/data',(q,res)=>res.json({...db,persistent:!!(TOKEN&&REPO)}));
-app.get('/api/check',auth,(q,res)=>res.send('ok'));
+app.get('/api/check',auth,(req,res)=>{
+  if(req.get('x-password')){const t=String(Date.now()+WEEK);cookie(req,res,t+'.'+sign(t),WEEK/1000);}
+  res.send('ok');
+});
+app.post('/api/logout',(req,res)=>{cookie(req,res,'',0);res.send('ok')});
 app.post('/api/product',auth,express.json(),write(({body:b})=>{
   if(!b.name)throw Error('Add a product name.');
   let p=db.products.find(x=>x.id===b.id);
